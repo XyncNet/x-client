@@ -1,6 +1,6 @@
 import logging
 
-from aiohttp import ClientSession, ClientResponse
+from aiohttp import ClientSession, ClientResponse, CookieJar
 from aiohttp.http_exceptions import HttpProcessingError
 
 from x_client import HttpNotFound, df_hdrs
@@ -8,18 +8,19 @@ from x_client import HttpNotFound, df_hdrs
 
 class Client:
     is_started: bool = False
-    host: str | None  # required
     headers: dict[str, str] = df_hdrs
     cookies: dict[str, str] = None
     proxy: str = None
     session: ClientSession
 
-    def __init__(
-        self, host: str = None, headers: dict[str, str] = df_hdrs, cookies: dict[str, str] = None, proxy: str = None
-    ):
-        base_url = f"https://{h}" if (h := host or self.host) else h
+    def __init__(self, host: str, headers: dict[str, str] = df_hdrs, cookies: dict[str, str] = None, proxy: str = None):
         hdrs, cooks = {**self.headers, **(headers or {})}, {**(self.cookies or {}), **(cookies or {})}
-        self.session = ClientSession(base_url, headers=hdrs, cookies=cooks, proxy=proxy)
+        # quote_cookie=False: иначе aiohttp оборачивает значения куки со спецсимволами (+ / = у base64-токенов,
+        # напр. HTX HB_SSO) в кавычки по RFC-2109 — биржа получает HB_SSO="..." и отвергает сессию (code:512
+        # «请先登录»). Браузеры/curl шлют значение как есть; этот флаг делает то же. См. htx-login-ticket-512.
+        self.session = ClientSession(
+            f"https://{host}", headers=hdrs, cookies=cooks, proxy=proxy, cookie_jar=CookieJar(quote_cookie=False)
+        )
 
     async def stop(self):
         await self.session.close()

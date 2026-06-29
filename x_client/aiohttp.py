@@ -8,18 +8,22 @@ from x_client import HttpNotFound, df_hdrs
 
 class Client:
     is_started: bool = False
+    host: str | None  # required
     headers: dict[str, str] = df_hdrs
     cookies: dict[str, str] = None
     proxy: str = None
     session: ClientSession
 
-    def __init__(self, host: str, headers: dict[str, str] = df_hdrs, cookies: dict[str, str] = None, proxy: str = None):
+    def __init__(
+        self, host: str = None, headers: dict[str, str] = df_hdrs, cookies: dict[str, str] = None, proxy: str = None
+    ):
+        base_url = f"https://{h}" if (h := host or self.host) else h
         hdrs, cooks = {**self.headers, **(headers or {})}, {**(self.cookies or {}), **(cookies or {})}
         # quote_cookie=False: иначе aiohttp оборачивает значения куки со спецсимволами (+ / = у base64-токенов,
         # напр. HTX HB_SSO) в кавычки по RFC-2109 — биржа получает HB_SSO="..." и отвергает сессию (code:512
         # «请先登录»). Браузеры/curl шлют значение как есть; этот флаг делает то же. См. htx-login-ticket-512.
         self.session = ClientSession(
-            f"https://{host}", headers=hdrs, cookies=cooks, proxy=proxy, cookie_jar=CookieJar(quote_cookie=False)
+            base_url, headers=hdrs, cookies=cooks, proxy=proxy, cookie_jar=CookieJar(quote_cookie=False)
         )
 
     async def stop(self):
@@ -38,7 +42,7 @@ class Client:
         if json:
             hdrs |= {"content-type": "application/json;charset=UTF-8"}
         elif form_data:
-            hdrs |= {"Content-Type": "application/x-www-form-urlencoded"}
+            hdrs |= {"content-type": "application/x-www-form-urlencoded"}
         skip_hdrs = ["user-agent"]
         resp = await self.session.post(
             url, json=json, data=form_data, headers=hdrs, skip_auto_headers=skip_hdrs, cookies=cks
@@ -50,7 +54,7 @@ class Client:
         if json:
             hdrs |= {"content-type": "application/json;charset=UTF-8"}
         elif form_data:
-            hdrs |= {"Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"}
+            hdrs |= {"content-type": "application/x-www-form-urlencoded;charset=UTF-8"}
         skip_hdrs = ["user-agent"]
         resp = await self.session.put(url, json=json, data=form_data, headers=hdrs, skip_auto_headers=skip_hdrs)
         return await self._proc(resp, json or form_data)

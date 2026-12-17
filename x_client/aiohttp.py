@@ -1,4 +1,5 @@
 import logging
+import re
 
 from aiohttp import ClientSession, ClientResponse, CookieJar
 from aiohttp.http_exceptions import HttpProcessingError
@@ -64,11 +65,11 @@ class Client:
         return await self._proc(resp)
 
     async def _proc(self, resp: ClientResponse, bp=None) -> dict | str:
+        # отказ — только исключением (его и логирует вызывающий): лог тут же — второе сообщение о том же
         if not str(resp.status).startswith("2"):
-            logging.error(f"response {resp.status}: {await resp.text()}")
             if resp.status == 404:
                 raise HttpNotFound()
-            raise HttpProcessingError(code=resp.status, message=await resp.text())
+            raise HttpProcessingError(code=resp.status, message=_brief(await resp.text(), resp.content_type))
         if resp.content_type.endswith("/json"):
             if not (data := await resp.json()):
                 logging.warning("empty response: " + await resp.text())
@@ -81,3 +82,11 @@ class Client:
         "PUT": _put,
         "DELETE": _delete,
     }
+
+
+def _brief(body: str, content_type: str) -> str:
+    """Тело отказа — в сообщение исключения. HTML-страница ошибки (шлюз CDN: Akamai, Cloudflare) — лишь её <title>: в
+    теле номер запроса, у каждого свой, и одинаковые сбои не склеить; прочее (JSON-отказ API) — как есть."""
+    if content_type == "text/html" and (m := re.search(r"<title>(.*?)</title>", body, re.IGNORECASE | re.DOTALL)):
+        return m.group(1).strip()
+    return body
